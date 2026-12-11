@@ -151,12 +151,22 @@ def verify_token_simple(headers):
     return auth_header == f"Bearer {secret}"
 
 def _resolve_path(filepath):
+    """Résout un chemin et garantit qu'il reste dans le dossier assistant.
+
+    commonpath évite le contournement par un dossier frère partageant le
+    même préfixe (par exemple /assistant-evil). realpath bloque aussi les
+    liens symboliques qui pointent hors du dossier autorisé.
+    """
+    root = os.path.realpath(ASSISTANT_DIR)
     if not os.path.isabs(filepath):
-        filepath = os.path.join(ASSISTANT_DIR, filepath)
-    filepath = os.path.realpath(filepath)
-    if not filepath.startswith(ASSISTANT_DIR):
+        filepath = os.path.join(root, filepath)
+    resolved = os.path.realpath(filepath)
+    try:
+        if os.path.commonpath((root, resolved)) != root:
+            return None
+    except ValueError:
         return None
-    return filepath
+    return resolved
 
 def _extract_version(code):
     for line in code.split("\n"):
@@ -245,9 +255,9 @@ def action_chmod(data):
     mode = data.get("mode", "")
     if not filepath or not mode:
         return {"status": "error", "message": "path et mode requis"}
-    if ".." in filepath or filepath.startswith("/"):
+    full_path = _resolve_path(filepath)
+    if not full_path:
         return {"status": "error", "message": "Chemin interdit"}
-    full_path = os.path.join(ASSISTANT_DIR, filepath)
     if not os.path.exists(full_path):
         return {"status": "error", "message": f"Fichier introuvable: {filepath}"}
     if mode not in ["0o755", "755", "+x", "0o644", "644", "0o600", "600"]:
@@ -270,11 +280,10 @@ def action_delete_file(data):
     if not filepath:
         return {"status": "error", "message": "path requis"}
 
-    # Sécurité : uniquement dans le dossier assistant, pas de ..
-    if ".." in filepath or filepath.startswith("/"):
+    # Résolution stricte : bloque les chemins hors racine et les symlinks sortants.
+    full_path = _resolve_path(filepath)
+    if not full_path:
         return {"status": "error", "message": "Chemin interdit"}
-
-    full_path = os.path.join(ASSISTANT_DIR, filepath)
 
     # Interdire de supprimer les fichiers critiques
     PROTEGE = {"assistant.py", "deploy_server.py", "config.json", "memory.db"}
@@ -292,9 +301,8 @@ def action_delete_file(data):
         return {"status": "error", "message": str(e)}
 
 def action_list_files(subdir=""):
-    target = os.path.join(ASSISTANT_DIR, subdir) if subdir else ASSISTANT_DIR
-    target = os.path.realpath(target)
-    if not target.startswith(ASSISTANT_DIR):
+    target = _resolve_path(subdir or ".")
+    if not target or not os.path.isdir(target):
         return {"status": "error", "message": "Chemin non autorisé"}
     try:
         entries = []
