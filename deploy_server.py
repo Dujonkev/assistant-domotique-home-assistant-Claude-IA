@@ -106,6 +106,7 @@ ALLOWED_EXTENSIONS = {".py", ".md", ".txt", ".json", ".yaml", ".yml", ".sh", ".c
 # Fichiers sans extension autorisés (Dockerfile, LICENSE, Makefile, etc.)
 ALLOWED_NO_EXT = {"Dockerfile", "LICENSE", "Makefile", ".gitignore", ".dockerignore", "requirements"}
 FORBIDDEN_PATHS = {"config.json"}
+SENSITIVE_READ_FILES = {"config.json", ".env", "memory.db", "tunnel_url.txt"}
 
 def load_config():
     with open(CONFIG_PATH) as f:
@@ -195,6 +196,9 @@ def action_read(filepath=None):
         filepath = _resolve_path(filepath)
         if not filepath:
             return {"status": "error", "message": "Chemin non autorisé"}
+        basename = os.path.basename(filepath)
+        if basename in SENSITIVE_READ_FILES or basename.startswith("config.json.bak"):
+            return {"status": "error", "message": "Fichier sensible non accessible"}
     try:
         with open(filepath, "r") as f:
             content = f.read()
