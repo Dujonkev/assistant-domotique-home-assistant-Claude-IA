@@ -51,6 +51,13 @@ class TestDeployPathBoundary(unittest.TestCase):
         result = deploy_server.action_list_files("../assistant-evil")
         self.assertEqual(result["status"], "error")
 
+    def test_read_rejects_config_secrets(self) -> None:
+        config = self.root / "config.json"
+        config.write_text('{"ha_token": "must-not-be-readable"}', encoding="utf-8")
+        result = deploy_server.action_read(str(config))
+        self.assertEqual(result["status"], "error")
+        self.assertNotIn("must-not-be-readable", str(result))
+
     def test_delete_rejects_symlink_escape(self) -> None:
         outside = self.sibling / "secret.txt"
         outside.write_text("keep", encoding="utf-8")
